@@ -1,0 +1,155 @@
+*---------------------------------------------------------------------
+* BIDCSD: DFHCSDUP INPUT FOR CICS GROUP BIDGRP, BIG IRON INN VARIANT D.
+* Run with DFHCSDUP, then add the group to the region's start list
+* or install it with CEDA INSTALL GROUP(BIDGRP).
+* This part holds the shared programs, the audit queues and their
+* transaction, and the Db2 entry; the online functions add their
+* programs, mapsets and transactions below.
+* The region needs a DB2CONN and the DD BIDAUDL for queue BDAL.
+* Before a rerun, remove the old copy with DELETE GROUP(BIDGRP).
+*---------------------------------------------------------------------
+*
+* Shared programs: routines R01 and R02, error handler, audit writer.
+DEFINE PROGRAM(BIDR01) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn stay pricing routine R01)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE PROGRAM(BIDR02) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn edit services routine R02)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE PROGRAM(BIDE00) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn error handler)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE PROGRAM(BIDS00) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn audit writer)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+*
+* Audit queues: online updates write BDAU inside their unit of work,
+* so logical recovery drops the record of a rolled-back update.
+* Trigger level 1 starts transaction BDAU without a terminal.
+DEFINE TDQUEUE(BDAU) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn audit records of committed updates)
+       TYPE(INTRA) ATIFACILITY(NOTERMINAL)
+       RECOVSTATUS(LOGICAL) TRIGGERLEVEL(1) TRANSID(BDAU)
+DEFINE TDQUEUE(BDAL) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn technical audit log)
+       TYPE(EXTRA) TYPEFILE(OUTPUT) DDNAME(BIDAUDL)
+       RECORDFORMAT(FIXED) BLOCKFORMAT(BLOCKED)
+       RECORDSIZE(80) BLOCKSIZE(8000) DISPOSITION(MOD)
+*
+* Audit transaction, started by the trigger of queue BDAU.
+DEFINE TRANSACTION(BDAU) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn audit writer)
+       PROGRAM(BIDS00) TWASIZE(0) TASKDATALOC(ANY)
+*
+* Db2 entry: plan BIDPLAN for the online transactions BD00 to BD08.
+DEFINE DB2ENTRY(BIDENTRY) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn online Db2 threads)
+       PLAN(BIDPLAN) AUTHTYPE(USERID) ACCOUNTREC(TXID)
+       THREADLIMIT(5) PROTECTNUM(1) THREADWAIT(POOL)
+DEFINE DB2TRAN(BIDTRAN) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn online transactions BD00 to BD08)
+       ENTRY(BIDENTRY) TRANSID(BD0*)
+*
+* F00 main menu: program BIDO00, mapset BIDM00, transaction BD00.
+* BD00 is the transaction users type to start a session.
+DEFINE PROGRAM(BIDO00) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F00 main menu)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM00) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F00 screen BI00A)
+DEFINE TRANSACTION(BD00) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F00 main menu)
+       PROGRAM(BIDO00) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F01 room availability: program BIDO01, mapset BIDM01, transaction
+* BD01. BIDO01 calls BIDR01 dynamically and passes control to BIDO02.
+DEFINE PROGRAM(BIDO01) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F01 room availability)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM01) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F01 screen BI01A)
+DEFINE TRANSACTION(BD01) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F01 room availability)
+       PROGRAM(BIDO01) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F02 reservation: program BIDO02, mapset BIDM02, transaction BD02.
+* BIDO02 calls BIDR01 dynamically and writes audit records to BDAU.
+DEFINE PROGRAM(BIDO02) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F02 reservation)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM02) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F02 screen BI02A)
+DEFINE TRANSACTION(BD02) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F02 reservation)
+       PROGRAM(BIDO02) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F03 reservation list: program BIDO03, mapset BIDM03, transaction
+* BD03. BIDO03 keeps page edge keys in TS queue BIDQ plus terminal
+* and passes control to BIDO02 for the reservation selected.
+DEFINE PROGRAM(BIDO03) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F03 reservation list)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM03) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F03 screen BI03A)
+DEFINE TRANSACTION(BD03) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F03 reservation list)
+       PROGRAM(BIDO03) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F04 check-in: program BIDO04, mapset BIDM04, transaction BD04.
+* BIDO04 updates reservation and room and writes audit records to
+* BDAU.
+DEFINE PROGRAM(BIDO04) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F04 check-in)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM04) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F04 screen BI04A)
+DEFINE TRANSACTION(BD04) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F04 check-in)
+       PROGRAM(BIDO04) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F05 folio and check-out: program BIDO05, mapset BIDM05, transaction
+* BD05. BIDO05 calls BIDR01 dynamically, keeps page edge keys in TS
+* queue BIDQ plus terminal and writes audit records to BDAU.
+DEFINE PROGRAM(BIDO05) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F05 folio and check-out)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM05) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F05 screen BI05A)
+DEFINE TRANSACTION(BD05) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F05 folio and check-out)
+       PROGRAM(BIDO05) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F06 guest maintenance: program BIDO06, mapset BIDM06, transaction
+* BD06. BIDO06 assigns guest numbers from the control record and
+* writes audit records to BDAU.
+DEFINE PROGRAM(BIDO06) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F06 guest maintenance)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM06) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F06 screen BI06A)
+DEFINE TRANSACTION(BD06) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F06 guest maintenance)
+       PROGRAM(BIDO06) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F07 rooms and room types: program BIDO07, mapset BIDM07 with both
+* screens, transaction BD07. BIDO07 writes audit records to BDAU.
+DEFINE PROGRAM(BIDO07) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F07 rooms and room types)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM07) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F07 screens BI07A and BI07B)
+DEFINE TRANSACTION(BD07) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F07 rooms and room types)
+       PROGRAM(BIDO07) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F08 housekeeping sweep: program BIDO08, mapset BIDM08, transaction
+* BD08. BIDO08 sweeps one floor per unit of work through a held
+* cursor and writes audit records to BDAU.
+DEFINE PROGRAM(BIDO08) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F08 housekeeping sweep)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIDM08) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F08 screen BI08A)
+DEFINE TRANSACTION(BD08) GROUP(BIDGRP)
+       DESCRIPTION(Big Iron Inn F08 housekeeping sweep)
+       PROGRAM(BIDO08) TWASIZE(0) TASKDATALOC(ANY)
